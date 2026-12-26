@@ -711,8 +711,15 @@ impl Mux {
         let (workspace_key, workspace_public_id, workspace_mutation) =
             self.effect_workspace_reservation(intent)?;
         // `workspace.create {ephemeral: true}` stages the flag with the
-        // workspace row; the request's fields are part of its fingerprint.
-        let ephemeral = intent["fields"]["ephemeral"].as_bool().unwrap_or(false);
+        // workspace row, and `{kind: "dock"}` its kind row; the request's
+        // fields are part of its fingerprint. The router checked them.
+        let mark = intent["fields"]
+            .as_object()
+            .map(crate::state::home_store::EmptyWorkspaceMark::of_create)
+            .transpose()
+            .map_err(anyhow::Error::msg)?
+            .unwrap_or_default();
+        let ephemeral = mark == crate::state::home_store::EmptyWorkspaceMark::Ephemeral;
         if ephemeral {
             // Its first terminal spawns before the workspace row is
             // published: it must start incognito already.
@@ -727,7 +734,7 @@ impl Mux {
             Some(workspace_key),
             workspace_public_id,
             &workspace_mutation,
-            crate::state::home_store::EmptyWorkspaceMark::ephemeral(ephemeral),
+            mark,
             focus,
             // Only `workspace.create` names the workspace it makes here: the
             // caller's own name (CLI and MCP `--name`), pinned (#56422).

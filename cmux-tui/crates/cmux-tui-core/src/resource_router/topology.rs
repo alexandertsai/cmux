@@ -284,8 +284,8 @@ fn pane_neighbor(mux: &Mux, request: ParsedResourceRequest) -> Result<Value, Res
     Ok(json!({"pane":pane}))
 }
 
-/// `workspace.create`. An `ephemeral` workspace is marked in the
-/// transaction that creates it: the empty path writes the flag with the
+/// `workspace.create`. An `ephemeral` workspace, and a Dock panel's
+/// (`kind: "dock"`), is marked in the transaction that creates it: the empty path writes the flag with the
 /// creation patch, the terminal path with the staged workspace row (the
 /// field stays in the stored intent and its fingerprint). No observer sees
 /// the workspace without the flag.
@@ -326,10 +326,12 @@ fn create_workspace_placed(
     request: ParsedResourceRequest,
 ) -> Result<Value, ResourceError> {
     let initial_content = required_string(&request.fields, "initial_content")?;
+    // `workspace-kind-dock-v1`: checked before either path commits.
+    let mark = crate::state::home_store::EmptyWorkspaceMark::of_create(&request.fields)
+        .map_err(|reason| validation_error(reason, json!({"field":"kind"})))?;
     if initial_content != "empty" {
         return dispatch_exact_topology_mutation(mux, ResourceOperation::WorkspaceCreate, request);
     }
-    let ephemeral = request.fields.get("ephemeral").and_then(Value::as_bool).unwrap_or(false);
     let focus = request
         .fields
         .get(crate::mux::WORKSPACE_CREATE_FOCUS_FIELD)
@@ -345,7 +347,7 @@ fn create_workspace_placed(
             correlation_key,
             expected_revision(&request.fields)?,
             &mutation,
-            crate::state::home_store::EmptyWorkspaceMark::ephemeral(ephemeral),
+            mark,
             focus,
         )
         .map_err(resource_operation_error)?;

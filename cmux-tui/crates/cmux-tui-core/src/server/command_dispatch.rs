@@ -478,7 +478,7 @@ fn dispatch_command(
         Command::NewWorkspace { name, cols, rows } => {
             cmd_workspaces::new_workspace(mux, actor, name, cols, rows)
         }
-        Command::CreateWorkspace { name, key, first_tab, name_source, mutation } => {
+        Command::CreateWorkspace { name, key, first_tab, name_source, kind, mutation } => {
             let explicit_name = name_source == Some(crate::resource_name::NameSource::User);
             cmd_workspaces::create_workspace(
                 mux,
@@ -487,6 +487,7 @@ fn dispatch_command(
                 key,
                 first_tab,
                 explicit_name,
+                kind,
                 mutation,
             )
         }

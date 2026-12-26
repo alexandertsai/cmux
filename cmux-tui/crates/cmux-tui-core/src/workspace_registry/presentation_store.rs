@@ -358,6 +358,8 @@ pub struct PresentationSnapshot {
     pub home_workspace: Option<String>,
     /// The app of every live app workspace, by workspace key (`app-screens-v1`).
     pub app_workspaces: HashMap<String, String>,
+    /// Keys of the live Dock panel workspaces (`workspace-kind-dock-v1`).
+    pub dock_workspaces: HashSet<String>,
     /// Terminal ids the daemon recovered from orphaned hosts (`workspace-recovered-v1`): their
     /// durable rows keep the recovered launch spec (`mux/orphan_hosts.rs`).
     pub recovered_terminals: HashSet<String>,
