@@ -830,7 +830,7 @@ final class SessionInfoLineView: NSView, NSMenuDelegate {
             self.toggle = control
         }
         if !line.menu.isEmpty {
-            menuButton = SessionInfoButtonView(button: .init(label: line.menuLabel ?? line.title, symbol: "ellipsis", action: "__menu__", disabled: false), ink: ink)
+            menuButton = SessionInfoButtonView(button: .init(label: line.menuLabel ?? line.title, symbol: line.action == nil ? "chevron.up.chevron.down" : "ellipsis", action: "__menu__", disabled: false), ink: ink)
             menuButton?.onPress = { [weak self] in self?.showMenu() }
         }
         if line.reorderable {
@@ -845,7 +845,7 @@ final class SessionInfoLineView: NSView, NSMenuDelegate {
         setAccessibilityHelp(help.isEmpty ? nil : help)
         setAccessibilityElement(true)
         setAccessibilityLabel([line.title, line.detail, line.subtitle ?? line.progress, line.trailing].compactMap { $0 }.joined(separator: ", "))
-        setAccessibilityRole(line.action != nil ? .button : .staticText)
+        setAccessibilityRole(line.action != nil ? .button : !line.menu.isEmpty ? .popUpButton : .staticText)
         if let unfolded = line.unfolded { setAccessibilityExpanded(unfolded) }
     }
 
@@ -1225,9 +1225,9 @@ final class SessionInfoLineView: NSView, NSMenuDelegate {
 
     override func accessibilityPerformPress() -> Bool { press() }
 
-    // Keyboard: with Full Keyboard Access a line with an action is a key view; Space or Return runs it.
-    override var acceptsFirstResponder: Bool { line.action != nil }
-    override var canBecomeKeyView: Bool { line.action != nil && NSApp.isFullKeyboardAccessEnabled }
+    // Keyboard: with Full Keyboard Access a line with an action or dropdown menu is a key view; Space or Return runs it.
+    override var acceptsFirstResponder: Bool { line.action != nil || !line.menu.isEmpty }
+    override var canBecomeKeyView: Bool { (line.action != nil || !line.menu.isEmpty) && NSApp.isFullKeyboardAccessEnabled }
     override var focusRingMaskBounds: NSRect { bounds }
     override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: SessionInfoMetrics.rowRadius, yRadius: SessionInfoMetrics.rowRadius).fill() }
     override func keyDown(with event: NSEvent) {
@@ -1270,15 +1270,14 @@ final class SessionInfoLineView: NSView, NSMenuDelegate {
     }
 
     @discardableResult func press() -> Bool {
-        guard let action = line.action else { return false }
-        ink.act(action, ink.rect(self))
-        return true
+        if let action = line.action { ink.act(action, ink.rect(self)); return true }
+        guard !line.menu.isEmpty else { return false }; showMenu(); return true
     }
 
     /// Only a row lights. A section's header is plain text on the glass, never a fill, hovered or not
     /// (Leo, 2026-11-02: "we still have an asinine background").
     private func paint() {
-        layer?.backgroundColor = hovered && line.action != nil && line.kind != .header ? ink.colors.hover.cgColor : nil
+        layer?.backgroundColor = hovered && (line.action != nil || !line.menu.isEmpty) && line.kind != .header ? ink.colors.hover.cgColor : nil
         grip?.isHidden = !showsGrip
         grip?.lit = isDragging
         // Only the grip's own box lights under the pointer (the web handle's :hover), never the head.

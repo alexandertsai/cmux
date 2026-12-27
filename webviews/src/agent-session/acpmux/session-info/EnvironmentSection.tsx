@@ -336,6 +336,8 @@ export function EnvironmentSection({
             }}
             localName={machineName}
             control={cloud}
+            ownCloudV2={isCloudV2Chat(summary) ? { onBridge: true, moved: summary?.cloudV2?.moved } : undefined}
+            say={cloud?.say}
             chooser={machineChooserLook}
           />
         ) : (

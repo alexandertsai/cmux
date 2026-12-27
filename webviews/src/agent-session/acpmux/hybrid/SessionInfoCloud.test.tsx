@@ -74,15 +74,14 @@ function machineRow(
   return new JSDOM(html).window.document;
 }
 
-test("the machine row is the composer machine chip's menu: its name, the place at its end, and no Runs On row", () => {
+test("the machine row is the symmetric machine dropdown: its name, OS-neutral Local kind, no AutoCloud, and no Runs On row", () => {
   const doc = machineRow("auto");
   const row = doc.querySelector<HTMLElement>("[data-machine]");
   const trigger = row?.querySelector('[data-menu="Machine"]');
   expect(trigger?.getAttribute("aria-haspopup")).toBe("menu");
   expect(trigger?.querySelector(".acpmux-session-info-row__name")?.textContent).toBe("Studio Mac");
-  expect(trigger?.querySelector(".acpmux-session-info-row__end")?.textContent).toBe(
-    translate("sessionInfo.place.autoCloud"),
-  );
+  expect(trigger?.querySelector(".acpmux-session-info-row__end")?.textContent).toBe(translate("composer.envLocal"));
+  expect(trigger?.textContent?.toLowerCase()).not.toContain("autocloud");
   expect(doc.querySelector('[data-testid="session-info-runs-on"]')).toBeNull();
 });
 
@@ -213,8 +212,7 @@ test("the row on a Cloud chat never shows the raw id: the name is Cloud, the id 
   expect(trigger?.textContent).not.toContain("chat-9e1847ba4db343bc");
 });
 
-// Leo, 2026-12-04: "just get rid of the pickers in the composer and put the good refined one in session info".
-test("the native row's menu is one choice list: Cloud is the move, so no separate Move to Cloud; Cloud and AutoCloud greyed without a plan", () => {
+test("the native row's menu offers Move to Cloud (disabled without a plan) and Subscribe, never AutoCloud", () => {
   const ran: string[] = [];
   const entries = machineMenuEntries(
     {
@@ -237,8 +235,13 @@ test("the native row's menu is one choice list: Cloud is the move, so no separat
     },
     translate,
   );
-  expect(entries.map((entry) => entry.id)).toEqual(["place:local", "place:auto", "place:cloud"]);
-  expect(entries.filter((entry) => entry.disabled).map((entry) => entry.id)).toEqual(["place:auto", "place:cloud"]);
+  expect(entries.map((entry) => entry.id)).toEqual(["move-cloud", "place-gate:no-plan"]);
+  expect(entries.map((entry) => entry.label)).toEqual([
+    translate("composer.moveToCloud"),
+    translate("cloudStart.plans.subscribe"),
+  ]);
+  expect(entries[0]?.disabled).toBe(true);
+  expect(entries.some((entry) => /autocloud/i.test(entry.label))).toBe(false);
   expect(ran).toEqual([]);
 });
 
@@ -275,8 +278,9 @@ test("the native row's menu names a move's destination and says why the last mov
     },
     translate,
   );
-  expect(moving.map((entry) => entry.label)).toEqual([
-    translate("machineChip.cancelMove", { to: translate("place.cloud") }),
+  expect(moving.map((entry) => ({ label: entry.label, disabled: entry.disabled === true }))).toEqual([
+    { label: translate("machineChip.cancelMove", { to: translate("place.cloud") }), disabled: false },
+    { label: translate("composer.moveToCloud"), disabled: true },
   ]);
   const back = machineMenuEntries(
     {
@@ -309,9 +313,7 @@ test("the native row's menu names a move's destination and says why the last mov
   expect(failed[0]?.disabled).toBe(true);
 });
 
-// https://github.com/manaflow-ai/cmux/issues/76198: for now Session Info's machine row moves nothing. It names the
-// machine and says where the chat runs (This Mac or Cloud), with no dropdown, no Runs On and no gate line.
-test("the shipped machine row is no dropdown: the machine's name and This Mac or Cloud at its end", () => {
+test("the shipped machine row is the 1-click machine dropdown with OS-neutral Local or Cloud end word and zero AutoCloud", () => {
   const local = new JSDOM(
     renderToStaticMarkup(
       <EnvironmentSection
@@ -326,11 +328,11 @@ test("the shipped machine row is no dropdown: the machine's name and This Mac or
       />,
     ),
   ).window.document;
-  expect(local.querySelector('[data-menu="Machine"], [data-menu="MachinePlace"], [aria-haspopup="menu"]')).toBeNull();
+  expect(local.querySelector('[data-menu="Machine"]')).not.toBeNull();
   expect(local.querySelector('[data-testid="session-info-runs-on"]')).toBeNull();
-  expect(local.querySelector(".acpmux-machine-place-gate")).toBeNull();
   expect(local.querySelector("[data-machine] .acpmux-session-info-row__name")?.textContent).toBe("Studio Mac");
-  expect(local.querySelector("[data-machine] [data-machine-kind]")?.textContent).toBe(translate("place.thisMac"));
+  expect(local.querySelector("[data-machine] [data-machine-kind]")?.textContent).toBe(translate("composer.envLocal"));
+  expect(local.body.textContent?.toLowerCase()).not.toContain("autocloud");
   const onCloud = new JSDOM(
     renderToStaticMarkup(
       <EnvironmentSection
@@ -339,7 +341,7 @@ test("the shipped machine row is no dropdown: the machine's name and This Mac or
       />,
     ),
   ).window.document;
-  expect(onCloud.querySelector('[data-menu="Machine"]')).toBeNull();
+  expect(onCloud.querySelector('[data-menu="Machine"]')).not.toBeNull();
   expect(onCloud.querySelector("[data-machine] .acpmux-session-info-row__name")?.textContent).toBe("swift-otter");
   expect(onCloud.querySelector("[data-machine] [data-machine-kind]")?.textContent).toBe(translate("composer.cloud"));
 });

@@ -73,6 +73,7 @@ import { useMachineCard, useMachineName } from "../../useMachineCard";
 import { refreshCloudMachines, useCloudMachines } from "../../cloudMachines";
 import { useMachineRefresh } from "../../environmentPickerModel";
 import { SESSION_INFO_MACHINE_MOVES, sessionInfoMachineSource } from "../environmentSectionModel";
+import { callNative } from "../../callNative";
 import { useHeaderState } from "../../header/headerState";
 import { offloadReasonsOf } from "../../environments";
 import { machineChipActions } from "../../machine/machineChipActions";
@@ -359,36 +360,57 @@ export function NativeSessionInfo(props: NativeSessionInfoProps) {
   const machineCard = useMachineCard(cardComputer, cardComputer !== undefined);
   // The machine row's menu: the composer chip's (MachineChip.tsx), from the same `pane.tabState` state and actions.
   const header = useHeaderState();
-  // Cloud v2 (cloudV2Place.ts): the row's place and move are the bridge's.
-  const v2Place = useCloudV2Place(
+  const isBridgeChat = isCloudV2Chat(summary);
+  // Cloud v2 (cloudV2Place.ts): applies to local chats and Cloud v2 bridge chats; non-bridge remote/cloud chats keep header.place.
+  const v2PlaceRaw = useCloudV2Place(
     header.place,
     summary?.sessionId,
     useAutoCloudLab(),
-    isCloudV2Chat(summary) ? { onBridge: true, moved: summary?.cloudV2?.moved } : undefined,
+    isBridgeChat ? { onBridge: true, moved: summary?.cloudV2?.moved } : undefined,
   );
+  const v2Place = machineNow.kind === "local" || isBridgeChat ? v2PlaceRaw : header.place;
   const machineHookName = useMachineName(machineNow.kind, machineNow.name).name;
   const machineTitle = v2Machine?.name || machineHookName;
   const sessionForMenu = summary?.sessionId;
+  const [moveError, setMoveError] = useState<{ session: string; message: string } | undefined>();
   const machineMenu = useMemo(() => {
-    // The row offers no move for now (environmentSectionModel.ts `SESSION_INFO_MACHINE_MOVES`).
     if (!sessionForMenu || !SESSION_INFO_MACHINE_MOVES) return undefined;
     const place = v2Place && (!v2Place.move?.session || v2Place.move.session === sessionForMenu) ? v2Place : undefined;
     const offloads = offloadsOf(header.moves);
     const cloud = props.cloud;
     // A refused move, Cancel or Retry is said in the pane, as the web row's (MachineRowMenu.tsx), never dropped.
     const say = cloud?.say ? (text: string) => cloud.say?.(text) : undefined;
-    const moves = sessionMachineMoves(sessionForMenu, say);
+    const moves = sessionMachineMoves(sessionForMenu, say, callNative, {
+      onStart: () => setMoveError(undefined),
+      onError: (message) => setMoveError({ session: sessionForMenu, message }),
+    });
     const where = machineWhere(place, { kind: machineNow.kind, ...(machineNow.name ? { name: machineNow.name } : {}) });
     return machineMenuEntries(
       {
         onCloud: where.kind === "cloud",
+        where,
+        ...(machineTitle ? { shownName: machineTitle } : {}),
         place,
         offloads,
         offloadReasons: offloadReasonsOf(offloads, header.moveReasons),
+        targets: header.moveTargets,
+        cloudMachines: listedMachines,
         actions: machineChipActions(sessionForMenu, moves.move, moves.moveTo, say),
         ...(props.machineName ? { localName: props.machineName } : {}),
+        ...(moveError?.session === sessionForMenu ? { moveError: moveError.message } : {}),
         ...(cloud?.modes?.length
-          ? { choices: { modes: cloud.modes, pin: cloud.view.pin, blocked: cloud.blocked, setPin: cloud.setPin } }
+          ? {
+              choices: {
+                modes: cloud.modes,
+                pin: cloud.view.pin,
+                blocked: cloud.blocked,
+                setPin: (pin) => {
+                  setMoveError(undefined);
+                  cloud.setPin(pin);
+                },
+                ...(say ? { say } : {}),
+              },
+            }
           : {}),
       },
       t,
@@ -398,10 +420,14 @@ export function NativeSessionInfo(props: NativeSessionInfoProps) {
     v2Place,
     header.moves,
     header.moveReasons,
+    header.moveTargets,
+    listedMachines,
     props.cloud,
     machineNow.kind,
     machineNow.name,
+    machineTitle,
     props.machineName,
+    moveError,
     t,
   ]);
   const actions = new NativeInfoActions();

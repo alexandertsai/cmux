@@ -17,22 +17,19 @@ extension CloudHandlers {
         let services = context.services
         // Files dropped or pasted into a chat of an ssh peer's acpmux go to that peer (``AgentPeerUploads``);
         // in a chat on this Mac, files the composer can't attach are saved here (``AgentChatUploads``).
-        services.agentTabs.uploader = { [weak services] tab in
-            services.flatMap {
-                AgentPeerUploads.uploader(tab: tab, services: $0)
-                    ?? AgentChatUploads.uploader(tab: tab, services: $0)
-            }
+        services.agentTabs.uploader = { [weak services] tab in services.flatMap { AgentPeerUploads.uploader(tab: tab, services: $0) ?? AgentChatUploads.uploader(tab: tab, services: $0) } }
+        services.agentTabs.uploadStager = { [weak services] tab in services.flatMap { AgentPeerUploads.stager(tab: tab, services: $0) ?? AgentChatUploads.stager(tab: tab, services: $0) } }
+        services.agentTabs.localPaths = { [weak services] tab in services.map { AgentPeerUploads.target(tab: tab, services: $0) == nil && $0.agentTabs.gitLink?(tab)?.isLocal == true } ?? false }
+        services.agentTabs.machineTargets = { [weak services] tab in
+            guard let services, var record = services.agentTabs.record(for: tab)?.record else { return [] }
+            record.session = record.session ?? services.agentTabs.sessions[tab]
+            guard let chat = CloudMoveTargets.chat(record: record, machine: tab.machine, services: services) else { return [] }
+            return CloudMoveTargetRules().targets(chat).map { AgentPaneMoveTarget(id: $0.id, label: $0.label, status: $0.status ?? "", kind: $0.kind) }
         }
-        services.agentTabs.uploadStager = { [weak services] tab in
-            services.flatMap {
-                AgentPeerUploads.stager(tab: tab, services: $0)
-                    ?? AgentChatUploads.stager(tab: tab, services: $0)
-            }
-        }
-        services.agentTabs.localPaths = { [weak services] tab in
-            guard let services else { return false }
-            return AgentPeerUploads.target(tab: tab, services: services) == nil
-                && services.agentTabs.gitLink?(tab)?.isLocal == true
+        services.agentTabs.moveAgentToMachine = { [weak services, weak registry] tab, machine in
+            guard let services, let registry else { return false }
+            let resolved = services.agentTabs.resolvedKey(tab)
+            return registry.perform("agent.moveToMachine", invocation: ActionInvocation(target: ActionTargetRef(kind: .tab, id: resolved.key), arguments: ["machine": .string(machine)], origin: .user).onMachine(resolved.machine))
         }
         bindSSHMove(into: registry, context: context)
     }
