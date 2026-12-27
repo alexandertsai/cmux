@@ -131,6 +131,7 @@ struct MachineBrowserPages {
                 let detail = reason.hasPrefix(lead) ? reason.dropFirst(lead.count).drop { ": ".contains($0) } : Substring(reason)
                 page.phase = .failed(name, detail.isEmpty ? reason : String(detail))
             }
+            page.asked = false // a Reload during the start was for that start
             guard page.startsWhenAsked, let entry = cache.browsers[key], entry.tab === page else { return }
             if let tab = cache.tabModel(key) { cache.browserTabs.openedTabs.forget(tab.surface, on: cache.browserTabs.daemon(for: tab)) }
             _ = MachineBrowserPages(cache: cache).waits(entry, key: key)
