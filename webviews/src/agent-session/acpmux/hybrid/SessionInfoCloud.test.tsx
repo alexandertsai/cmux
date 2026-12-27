@@ -98,15 +98,15 @@ test("the segmented look offers Local, AutoCloud and Cloud in that order, the pi
 
 test("the stacked look keeps the kind word on the row and puts the choices on a line under it", () => {
   const doc = machineRow("local", "stacked");
-  expect(doc.querySelector("[data-machine] [data-machine-kind]")?.textContent).toBe(translate("place.thisMac"));
+  expect(doc.querySelector("[data-machine] [data-machine-kind]")?.textContent).toBe(translate("composer.envLocal"));
   expect(doc.querySelector(".acpmux-machine-place-line [role='radiogroup']")).not.toBeNull();
 });
 
-test("with no placement modes: the machine row and Runs On are as before", () => {
+test("with no placement modes: legacy Runs On row is never resurrected", () => {
   const doc = machineRow("local", "menu", []);
   expect(doc.querySelector('[data-menu="MachinePlace"], [data-testid="session-info-machine-place"]')).toBeNull();
   expect(doc.querySelector("[data-machine] [data-machine-kind]")).not.toBeNull();
-  expect(doc.querySelector('[data-testid="session-info-runs-on"]')).not.toBeNull();
+  expect(doc.querySelector('[data-testid="session-info-runs-on"]')).toBeNull();
 });
 
 // Leo, 2026-12-01: "this is not an experiment. dont do off by default"; "cuz this area could also have the move to

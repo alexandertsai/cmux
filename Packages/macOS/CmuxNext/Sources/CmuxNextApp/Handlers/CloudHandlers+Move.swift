@@ -21,9 +21,9 @@ extension CloudHandlers {
         services.agentTabs.uploadStager = { [weak services] tab in services.flatMap { AgentPeerUploads.stager(tab: tab, services: $0) ?? AgentChatUploads.stager(tab: tab, services: $0) } }
         services.agentTabs.localPaths = { [weak services] tab in services.map { AgentPeerUploads.target(tab: tab, services: $0) == nil && $0.agentTabs.gitLink?(tab)?.isLocal == true } ?? false }
         services.agentTabs.machineTargets = { [weak services] tab in
-            guard let services, var record = services.agentTabs.record(for: tab)?.record else { return [] }
-            record.session = record.session ?? services.agentTabs.sessions[tab]
-            guard let chat = CloudMoveTargets.chat(record: record, machine: tab.machine, services: services) else { return [] }
+            guard let services, let resolved = Optional(services.agentTabs.resolvedKey(tab)), var record = services.agentTabs.record(for: resolved)?.record else { return [] }
+            record.session = record.session ?? services.agentTabs.sessions[resolved]
+            guard let chat = CloudMoveTargets.chat(record: record, machine: resolved.machine, services: services) else { return [] }
             return CloudMoveTargetRules().targets(chat).map { AgentPaneMoveTarget(id: $0.id, label: $0.label, status: $0.status ?? "", kind: $0.kind) }
         }
         services.agentTabs.moveAgentToMachine = { [weak services, weak registry] tab, machine in
