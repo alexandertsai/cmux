@@ -66,6 +66,17 @@ export function PortsSection({
                   )}
                 </span>
                 <span className="cloud-item-actions">
+                  {forward.state === "down" && (
+                    <button
+                      type="button"
+                      className="cloud-link-button cloud-forward-reconnect"
+                      disabled={!!pending}
+                      aria-busy={pending?.action === "forward"}
+                      onClick={() => void store.detail.forwardPort(machine, forward.port, forward.scheme)}
+                    >
+                      {t(L.portsForward)}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="cloud-link-button cloud-forward-browser"
