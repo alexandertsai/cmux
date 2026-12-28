@@ -573,4 +573,49 @@ mod tests {
             drop(rd);
         }
     }
+
+    /// Scratch: what the receiver of a moved connection reads, by when the sender closed.
+    #[tokio::test]
+    async fn handoff_gap_across_scratch_probe() {
+        use std::io::Read as _;
+        use std::os::fd::AsRawFd as _;
+        let mut seen = Vec::new();
+        for exited in [false, true] {
+            for round in 0..10 {
+                let (server, mut client) = tokio::net::UnixStream::pair().unwrap();
+                let watched = watch(&server).unwrap();
+                let (rd, wr) = server.into_split();
+                let raw = rd.as_ref().as_raw_fd();
+                let mut wr = KeepOpen::new(wr, Some(watched.movable.clone()));
+                watched.movable.saw(Some(r#"{"jsonrpc":"2.0","id":1,"method":"_acpmux/status"}"#));
+                assert!(watched.movable.settle(true));
+                wr.write_all(b"{\"id\":1}\n").await.unwrap();
+                client.write_all(b"the next request\n").await.unwrap();
+                let (old, new) = std::os::unix::net::UnixStream::pair().unwrap();
+                let sent = hand(Parked(vec![watched.movable.clone()]), |fd, _| {
+                    cmux_unix_socket::descriptor::send(&old, b"conn", fd.as_raw_fd())
+                })
+                .await;
+                assert_eq!(sent, 1);
+                drop(wr);
+                drop(rd);
+                drop(watched);
+                if exited {
+                    // SAFETY: the leaked write half's descriptor, used by nothing else.
+                    unsafe { libc::close(raw) };
+                }
+                for _ in 0..50 {
+                    drop(std::os::unix::net::UnixStream::pair().unwrap());
+                }
+                std::thread::sleep(Duration::from_millis(20));
+                let (_, fd) = cmux_unix_socket::descriptor::receive(&new, 4).unwrap();
+                let mut taken = std::os::unix::net::UnixStream::from(fd.unwrap());
+                let _ = taken.set_nonblocking(true);
+                let mut got = [0u8; 64];
+                seen.push(format!("exited={exited} round={round} {:?}", taken.read(&mut got)));
+                drop(client);
+            }
+        }
+        panic!("PROBE-MOVED\n{}", seen.join("\n"));
+    }
 }

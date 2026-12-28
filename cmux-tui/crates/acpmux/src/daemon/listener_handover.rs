@@ -32,6 +32,18 @@ use std::time::{Duration, Instant};
 
 /// The `_acpmux/shutdown` key that names the side socket.
 pub(crate) const PARAM: &str = "handListeners";
+/// Scratch: one timing line.
+pub(crate) fn probe_line(kind: &str) {
+    use std::io::Write as _;
+    let us = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_micros());
+    if let Ok(mut f) =
+        std::fs::OpenOptions::new().create(true).append(true).open("/tmp/cmux-hand-probe-90315.txt")
+    {
+        let _ = f.write_all(format!("{us} {} {kind}\n", std::process::id()).as_bytes());
+    }
+}
 /// The answer's key: the listeners the old daemon sent, in order.
 pub(crate) const ANSWER: &str = "listenersHanded";
 /// The `_acpmux/shutdown` key by which the asking start says it also takes the accepted
@@ -107,7 +119,9 @@ pub(crate) fn offer(unix: BorrowedFd<'_>, ws: Option<BorrowedFd<'_>>) {
 /// for this daemon to exit to bind the port the harnesses dial (RFD 0082 path 5: the old carrier's
 /// hand-over waits for the next daemon's registration, which came only after that bind).
 pub(crate) fn offer_mcp_gateway(listener: BorrowedFd<'_>) {
-    let Ok(listener) = listener.try_clone_to_owned() else { return };
+    let Ok(listener) = listener.try_clone_to_owned() else {
+        return;
+    };
     *OFFERED_MCP_GATEWAY.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(listener);
 }
 
@@ -118,7 +132,9 @@ pub(crate) fn take_mcp_gateway() -> Option<std::net::TcpListener> {
 
 /// Keep a copy of the vault egress proxy's listener to hand to a successor.
 pub(crate) fn offer_egress(egress: BorrowedFd<'_>) {
-    let Ok(egress) = egress.try_clone_to_owned() else { return };
+    let Ok(egress) = egress.try_clone_to_owned() else {
+        return;
+    };
     *OFFERED_EGRESS.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(egress);
 }
 
@@ -157,7 +173,9 @@ pub(crate) fn replace_ws<L: AsFd>(
 
 /// A re-bound unix socket replaces the copy kept to hand over (`daemon/socket_rebind.rs`).
 pub(crate) fn offer_unix(unix: BorrowedFd<'_>) {
-    let Ok(unix) = unix.try_clone_to_owned() else { return };
+    let Ok(unix) = unix.try_clone_to_owned() else {
+        return;
+    };
     let mut offered = OFFERED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let ws = offered.take().and_then(|(_, ws)| ws);
     *offered = Some((unix, ws));
@@ -323,18 +341,21 @@ pub(crate) async fn hand_connections(parked: crate::server::conn_handover::Parke
         return 0;
     };
     // A few bytes each into the side socket's buffer, bounded by its write timeout.
-    let handed = crate::server::conn_handover::hand(parked, |fd, state| match state {
-        None => cmux_unix_socket::descriptor::send(&stream, CONN, fd.as_raw_fd()),
-        Some(state) => {
-            use std::io::Write as _;
-            let bytes = serde_json::to_vec(&state).map_err(std::io::Error::other)?;
-            if bytes.len() > STATE_MAX {
-                return Err(std::io::Error::other("a connection's state is too large to hand"));
+    let handed = crate::server::conn_handover::hand(parked, |fd, state| {
+        probe_line("sent");
+        match state {
+            None => cmux_unix_socket::descriptor::send(&stream, CONN, fd.as_raw_fd()),
+            Some(state) => {
+                use std::io::Write as _;
+                let bytes = serde_json::to_vec(&state).map_err(std::io::Error::other)?;
+                if bytes.len() > STATE_MAX {
+                    return Err(std::io::Error::other("a connection's state is too large to hand"));
+                }
+                cmux_unix_socket::descriptor::send(&stream, CONN_STATE, fd.as_raw_fd())?;
+                let mut frame = (bytes.len() as u32).to_be_bytes().to_vec();
+                frame.extend_from_slice(&bytes);
+                (&stream).write_all(&frame)
             }
-            cmux_unix_socket::descriptor::send(&stream, CONN_STATE, fd.as_raw_fd())?;
-            let mut frame = (bytes.len() as u32).to_be_bytes().to_vec();
-            frame.extend_from_slice(&bytes);
-            (&stream).write_all(&frame)
         }
     })
     .await;
@@ -356,6 +377,7 @@ fn queue_connections(side: UnixStream) -> std::sync::mpsc::Receiver<HandedConn> 
     let _ = std::thread::Builder::new().name("conn-queue".into()).spawn(move || {
         let _ = side.set_read_timeout(Some(CONNS_WITHIN));
         while let Ok((kind, Some(fd))) = cmux_unix_socket::descriptor::receive(&side, 4) {
+            probe_line("took");
             let state = if kind.as_slice() == CONN_STATE {
                 match read_state(&side) {
                     Some(state) => Some(state),

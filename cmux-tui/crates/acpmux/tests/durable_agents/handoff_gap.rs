@@ -196,6 +196,11 @@ async fn handoff_gap_across_take_overs_under_load() {
         failed_requests, 0,
         "a take-over failed a request of a client that only reads the status: {gaps:?}"
     );
+    println!(
+        "PROBE-BEGIN\n{}PROBE-END",
+        std::fs::read_to_string("/tmp/cmux-hand-probe-90315.txt").unwrap_or_default()
+    );
+    let _ = std::fs::remove_file("/tmp/cmux-hand-probe-90315.txt");
 }
 
 // ---- An initialized client (RFD 0082 path 3, the second half) ----
