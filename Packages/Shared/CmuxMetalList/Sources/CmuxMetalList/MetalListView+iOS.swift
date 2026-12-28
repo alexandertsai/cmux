@@ -380,7 +380,12 @@ public final class MetalListView: UIView, UIScrollViewDelegate, UIGestureRecogni
         let moving = scrollView.isTracking || scrollView.isDecelerating
         surface.inMotion = moving || onTick != nil || surface.stats.isRecording
         let step = Self.autoscrollSeconds(dt: dt, refreshInterval: refreshInterval)
+        let asBefore = engine.offset
         if engine.isDragging, engine.autoscroll(frameSeconds: step) { syncScrollView() }
+        if engine.isDragging, let p = engine.dragPointer {
+            let wy = convert(CGPoint(x: 0, y: 0), to: nil).y
+            NSLog("CMUX_AS t=%.4f tt=%.4f ri=%.5f dt=%.5f step=%.5f dy=%.3f py=%.2f wy=%.2f vb=%.2f", link.timestamp, link.targetTimestamp, refreshInterval, dt, step, engine.offset - asBefore, p.y, wy, engine.viewportHeight - engine.contentInsetBottom)
+        }
         if holdsFrameForDrop {
             idleTicks = 0
             return

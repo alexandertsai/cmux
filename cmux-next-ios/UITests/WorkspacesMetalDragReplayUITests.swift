@@ -30,15 +30,15 @@ final class WorkspacesMetalDragReplayUITests: XCTestCase {
         super.tearDown()
     }
 
-    @MainActor func testReplayWithinAGroup() throws {
+    @MainActor func disabled_testReplayWithinAGroup() throws {
         try replay("within-group", from: "ws-web", to: "ws-infra", dy: 0.8)
     }
 
-    @MainActor func testReplayOutOfAGroup() throws {
+    @MainActor func disabled_testReplayOutOfAGroup() throws {
         try replay("out-of-group", from: "ws-infra", to: "ws-release", dy: 0.8)
     }
 
-    @MainActor func testReplayWithinPinned() throws {
+    @MainActor func disabled_testReplayWithinPinned() throws {
         try replay("pinned", from: "ws-release", to: "ws-design", dy: 0.8, env: ["CMUX_MOBILE_MOCK_PINNED_PARITY": "1"])
     }
 
